@@ -180,3 +180,19 @@ TIME(s)            COMMAND          PID    MESSAGE
 ```
 
 - For more code examples, check the [BCC examples directory](https://github.com/iovisor/bcc/tree/master/examples).
+
+## 5. Extra
+
+### **Interactive Labs**
+1. **[Interactive eBPF Lab 1](https://isovalent.com/labs/ebpf-tutorial/?utm_source=website-ebpf&utm_medium=referral&utm_campaign=ebpf-lab)**  
+   *A beginner-friendly interactive lab to understand eBPF fundamentals.*
+2. **[Interactive eBPF Lab 2](https://isovalent.com/labs/ebpf-getting-started/?utm_source=website-ebpf&utm_medium=referral&utm_campaign=ebpf-lab)**  
+   *Dive deeper into writing eBPF programs with this hands-on tutorial.*
+
+### **YouTube Tutorials**
+1. **[Tutorial: Getting Started with eBPF - Liz Rice, Isovalent](https://www.youtube.com/watch?v=TJgxjVTZtfw)**  
+   *A beginner's introduction to eBPF, covering key concepts and workflows.*
+2. **[A Beginner's Guide to eBPF Programming with Go • Liz Rice • GOTO 2021](https://www.youtube.com/watch?v=uBqRv8bDroc)**  
+   *For those who want to learn eBPF using the native Go library.*
+3. **[What is eBPF](https://www.youtube.com/watch?v=Ltf5cBzWlxU)**
+   *eBPF explained in 120 seconds.*
