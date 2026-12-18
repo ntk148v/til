@@ -213,3 +213,37 @@ $ kubectl get ciliumnode -o json | jq -r '.items[] |
   - externalTrafficPolicy: default Cluster. Any node that receives a connection can forward it to any ready backend in the cluster.
 
 ## 6. Ingress and Gateway API
+
+- Ingress limitations: Ingress provides a familiar abstraction for routing external traffic into a cluster and functions well for HTTP and HTTPS routing.
+  - Single shared configuration role.
+  - Poor multitenancy support: Because Ingress lacks of scoping and delegation, there's no built-in mechanism to enforce tenant boundaries or isolate configuration.
+  - Nonportable annotations: Much of Ingress's extended functionality relies on controller-specific annotations. These annotations are not standardized and are often tied to one specific Ingress implementation.
+  - Hard to extend: It covers only basic HTTP routing and offers no first-class support for TCP, gRPC, advanced traffic shaping, or custom policy enforcement.
+- Gateway API was created to overcome the limitations of Ingress. It offers a structured and centralized way to handle external traffic.
+- But whereas Ingress relies heavily on annotations for advanced features, Gateway API includes these capabilities natively.
+- By decomposing the monolithic Ingress resource into multiple Gateway API resources (the GatewayClass, Gateway, and HTTPRoute resources), the API enabled fine-grained access control.
+  - GatewayClass plays a role simliar to IngressClass for Ingress: it declares which controller manages a class of Gateways and can carry controller defaults.
+  - Gateway represents an instance of a GatewayClass and acts as the entry point for external traffic. It defines >= 1 listeners, each specifying protocol, port, hostname, and TLS settings if applicable.
+  - HTTPRoute: a Gateway API type for specifying routing behavior of HTTP requests from a Gateway listener to a Kubernetes service. The specification includes a set ofrules that enable you to direct the traffic based on your requirements.
+- Gateway API can be used to manage traffic entering the cluster (north-south) and within the cluster (east-west). The Gateway API for Mesh management and Administration (GAMMA) initiative extends Gateway API to support these advanced routing use case for internal traffic.
+
+## 7. Performance networking and Traffic optimization
+
+- _Topology-aware traffic engineering_: a routing strategy that takes into account the physical or logical location of both the client and the destination endpoints during forwarding decisions. In Kubernetes, this is enabled through the Service Traffic Distribution feature.
+- While Service Traffic Distribution helps direct traffic within the same zone, reducing cross-zone charges and latency, you may want to avoid even internode traffic by directing service requests to a local backend. To achieve this, Cilium offers an eBPF-based feature called Local Redirect Policy (LRP). There are 2 policy types:
+  - AddressMatcher: matches an IP:port destination and redirects locally.
+  - ServiceMatcher: matches a specific service and redirect to node-local backends for that service.
+- The most common use case for LRP is to optimize DNS performance alongside the NodeLocal DNSCache Kubernetes architecture. This architecture relies on a DNS caching agent running on each cluster node as a DaemonSet. With LRP you can be sure that DNS traffic from a pod goes the DNS cache running on the same node as the pod.
+- Direct server return (DSR):
+  - Consider a situation where a service is exposed externally (through NodePort or LoadBalancer) and the service endpoint runs on a different node (Node-2) from the node the client connects to (Node-1). When Node-1 forwards client requests to Node-2, it will source-NAT the traffic, replacing the client's IP address with its internal IP from its own PodCIDR. This has 2 negative implications:
+    - Loss of observability.
+    - Indirect return path.
+  - Cilium's DSR feature leverages eBPF to preserve the source IP address and to ensure traffic is returned directly to the client.
+  - It is only supported in native routing mode or with Geneve.
+- eXPress data path (XDP) feature allows for eBPF code to be executed in hardware directly on the physical network interface, processing packets before they even transit to the CPU and the kernel.
+- Maglev consistent hashing: By default, Cilium load-balances service-bound traffic randomly across backends. The problem with this approach is that, if the node handling a connection fails, the next request may land on another node that has no knowledge of which backend pod was previously selected. To address this, Maglev provides consistent hashing, ensuring that client connections identified by the same 5-tuple - source IP address, source port, destination IP address, destination port, and transport protocol - are routed to the same backend, regardless of which external node handles the request.
+- Netkit: Most CNI plugins attach a Kubernetes pod to its node by a virtual Ethernet (veth) pair.
+  - While veth pairs are widely adopted as the standard Linux container networking mechanism, the technology dates back over 15 years to Linux kernel 2.6.24 and carries several drawbacks. First, veth relies on layer 2 communication and uses ARP for a container to reach the peer end of the veth pair. This is unnecessary overhead: pods shouldn’t need to perform ARP resolution to reach a directly connected peer.
+  - More importantly, veth introduces performance costs. When traffic exits a pod or enters it from an external node, packets must traverse multiple layers: from the container's network stack to the host namespace, and then through the host's networking stack to the physical interface. This path includes transitions between namespaces and use of per-CPU backlog queues, all of which add latency and consume CPU cycles.
+  - Netkit was introduced to the Linux kernel in version 6.7. The idea is simple: move the eBPF hook points into the pod network namespace so decisions can be made earlier, then steer packets to their next hop without incurring the extra transitions typical of the veth path.
+    - <https://pchaigno.github.io/ebpf/2026/09/22/netkit-paper.html>
